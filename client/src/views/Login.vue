@@ -34,7 +34,9 @@
           />
           <p v-if="errors.password" class="field-error" role="alert">{{ errors.password }}</p>
         </div>
-        <button type="submit" class="btn btn-primary login__submit">登录</button>
+        <button type="submit" class="btn btn-primary login__submit" :disabled="submitting">
+            {{ submitting ? '登录中…' : '登录' }}
+          </button>
       </form>
 
       <p class="auth-link">还没有账号？<router-link to="/register">立即注册</router-link></p>
@@ -43,12 +45,24 @@
 </template>
 
 <script setup>
-import { reactive } from 'vue';
-import { notReady } from '../utils/notify.js';
+import { reactive, ref, onMounted } from 'vue';
+import { useRouter, useRoute } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { login } from '../api/auth.js';
+import { useUserStore } from '../stores/user.js';
 
-// 界面先行阶段：仅表单样式与前端校验，登录为业务动作（占位 toast）
+const router = useRouter();
+const route = useRoute();
+const userStore = useUserStore();
+
+// 已登录用户访问登录页直接回首页
+onMounted(() => {
+  if (userStore.token) router.replace('/');
+});
+
 const form = reactive({ username: '', password: '' });
 const errors = reactive({ username: '', password: '' });
+const submitting = ref(false);
 
 function validateUsername() {
   errors.username = form.username ? '' : '请输入用户名';
@@ -57,11 +71,25 @@ function validatePassword() {
   errors.password = form.password ? '' : '请输入密码';
 }
 
-function onSubmit() {
+async function onSubmit() {
   validateUsername();
   validatePassword();
-  if (errors.username || errors.password) return;
-  notReady('登录');
+  if (errors.username || errors.password || submitting.value) return;
+  submitting.value = true;
+  try {
+    const { token, user } = await login({ username: form.username, password: form.password });
+    userStore.setLogin(token, user);
+    ElMessage.success('登录成功，欢迎回来');
+    // 支持 ?redirect= 回跳（仅允许站内路径，防止开放重定向）
+    const redirect = route.query.redirect;
+    router.replace(
+      typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/'
+    );
+  } catch {
+    // 失败提示已由 axios 响应拦截器统一弹出
+  } finally {
+    submitting.value = false;
+  }
 }
 </script>
 

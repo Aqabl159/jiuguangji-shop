@@ -65,9 +65,45 @@
 </template>
 
 <script setup>
+import { onMounted, ref } from 'vue';
 import ProductCard from '../components/ProductCard.vue';
-import { categories } from '../mock/categories.js';
-import { latestProducts, editorPicks } from '../mock/products.js';
+import { fetchCategories } from '../api/category.js';
+import { fetchProducts, fetchProduct } from '../api/product.js';
+
+// 三个一级分类与品类类型的固定对应（category_id 1/2/3 为种子数据）
+const TYPE_ORDER = ['camera', 'film', 'accessory'];
+const TYPE_META = {
+  camera: { index: '01', desc: '成色分级 · 快门检测 · 多角度实拍' },
+  film: { index: '02', desc: '感光度 · 有效期 · 储存条件说明' },
+  accessory: { index: '03', desc: '镜头 · 闪光灯 · 滤镜 · 肩带' },
+};
+
+const categories = ref([]);
+const latestProducts = ref([]);
+const editorPicks = ref([]);
+
+onMounted(async () => {
+  // 分类卡片：名称来自接口，展示文案为本地设计稿
+  try {
+    const data = await fetchCategories();
+    categories.value = data.list
+      .filter((c) => c.parent_id === 0)
+      .sort((a, b) => a.category_id - b.category_id)
+      .map((c, i) => ({ ...c, type: TYPE_ORDER[i], ...TYPE_META[TYPE_ORDER[i]] }));
+  } catch {
+    // 错误提示由 axios 拦截器统一弹出
+  }
+  // 最新上架：按创建时间倒序前 6 件
+  try {
+    const data = await fetchProducts({ sort: 'latest', pageSize: 6 });
+    latestProducts.value = data.list;
+  } catch {
+    /* 同上 */
+  }
+  // 编辑精选：徕卡 M3 / 尼康 FM2 / 柯达 Portra 400
+  const picks = await Promise.all([4, 1, 6].map((id) => fetchProduct(id).catch(() => null)));
+  editorPicks.value = picks.filter(Boolean);
+});
 
 function pickSub(p) {
   if (p.product_type === 'camera') return `${p.brand} ${p.model}`;

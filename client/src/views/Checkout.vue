@@ -60,6 +60,9 @@
       <aside class="checkout__summary" aria-label="订单明细">
         <div class="summary-card perforated-card">
           <h2 class="summary-card__title">订单明细</h2>
+          <p v-if="!items.length" class="checkout__empty">
+            购物车是空的，<router-link to="/products">去逛逛</router-link>
+          </p>
           <div v-for="item in items" :key="item.cart_id" class="receipt-row checkout__row">
             <img :src="item.main_image" :alt="item.title" class="receipt-row__img" />
             <div class="receipt-row__main">
@@ -89,20 +92,26 @@
 </template>
 
 <script setup>
-import { computed, reactive } from 'vue';
+import { computed, onMounted, reactive } from 'vue';
 import BreadcrumbNav from '../components/BreadcrumbNav.vue';
-import { cartItems } from '../mock/cart.js';
+import { useCartStore } from '../stores/cart.js';
 import { notReady } from '../utils/notify.js';
 
-// 界面先行阶段：表单仅本地校验，提交订单为业务动作（占位 toast）
+// 订单明细来自购物车接口；提交订单为业务动作（阶段 3.2 接入，目前占位 toast）
 const PHONE_RE = /^1[3-9]\d{9}$/;
 
-const items = cartItems;
+const cartStore = useCartStore();
+const items = computed(() => cartStore.items);
+
+onMounted(() => {
+  cartStore.load().catch(() => {});
+});
+
 const form = reactive({ name: '', phone: '', address: '' });
 const errors = reactive({ name: '', phone: '', address: '' });
 
 const goodsTotal = computed(() =>
-  items.reduce((sum, it) => sum + it.price * it.quantity, 0)
+  items.value.reduce((sum, it) => sum + it.price * it.quantity, 0)
 );
 const payableTotal = computed(() => goodsTotal.value + (goodsTotal.value >= 199 ? 0 : 12));
 

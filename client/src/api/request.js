@@ -18,13 +18,14 @@ request.interceptors.response.use(
   (error) => {
     const status = error.response?.status;
     const message = error.response?.data?.message || '网络异常，请稍后重试';
-    // 401：登录失效，清除本地登录态并回到登录页
+    // 401：登录失效，清除本地登录态并回到登录页（携带回跳地址，含后台页面）
     if (status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('role');
       localStorage.removeItem('userInfo');
       if (!location.pathname.startsWith('/login')) {
-        location.href = '/login';
+        const redirect = encodeURIComponent(location.pathname + location.search);
+        location.href = `/login?redirect=${redirect}`;
       }
     }
     ElMessage.error(message);

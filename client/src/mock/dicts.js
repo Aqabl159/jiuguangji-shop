@@ -49,28 +49,30 @@ export const frameFormatMap = {
   other:     { label: '其他' },
 };
 
-// ---- 列表页筛选选项（未来由接口按品类返回） ----
+// ---- 列表页筛选选项 ----
+// options 为 { label, value }：label 用于展示，value 为接口参数规范值
+// 价格区间的 value 形如 '0-1000' / '1000-3000' / '8000-'，由列表页拆成 priceMin/priceMax
 export const filterOptions = {
   camera: [
-    { title: '品牌', key: 'brand', options: ['尼康', '佳能', '宾得', '徕卡', '宝丽来'] },
-    { title: '画幅', key: 'frame_format', options: ['135', '120', '拍立得'] },
-    { title: '成色等级', key: 'grade', options: ['99 新', '95 新', '9 新', '85 新', '8 新'] },
-    { title: '价格区间', key: 'price', options: ['1000 元以下', '1000 - 3000 元', '3000 - 8000 元', '8000 元以上'] },
+    { title: '品牌', key: 'brand', options: ['尼康', '佳能', '宾得', '徕卡', '宝丽来'].map((v) => ({ label: v, value: v })) },
+    { title: '画幅', key: 'frame_format', options: [{ label: '135', value: '135' }, { label: '120', value: '120' }, { label: '拍立得', value: 'instant' }] },
+    { title: '成色等级', key: 'grade', options: [{ label: '99 新', value: '99new' }, { label: '95 新', value: '95new' }, { label: '9 新', value: '9new' }, { label: '85 新', value: '85new' }, { label: '8 新', value: '8new' }] },
+    { title: '价格区间', key: 'price', options: [{ label: '1000 元以下', value: '0-1000' }, { label: '1000 - 3000 元', value: '1000-3000' }, { label: '3000 - 8000 元', value: '3000-8000' }, { label: '8000 元以上', value: '8000-' }] },
   ],
   film: [
-    { title: '品牌', key: 'brand', options: ['柯达', '伊尔福', '富士'] },
-    { title: '感光度', key: 'iso', options: ['ISO 100', 'ISO 200', 'ISO 400', 'ISO 800', 'ISO 1600'] },
-    { title: '画幅规格', key: 'frame_format', options: ['135', '120'] },
-    { title: '价格区间', key: 'price', options: ['50 元以下', '50 - 100 元', '100 元以上'] },
+    { title: '品牌', key: 'brand', options: ['柯达', '伊尔福', '富士'].map((v) => ({ label: v, value: v })) },
+    { title: '感光度', key: 'iso', options: ['ISO 100', 'ISO 200', 'ISO 400', 'ISO 800', 'ISO 1600'].map((v) => ({ label: v, value: v.replace('ISO ', '') })) },
+    { title: '画幅规格', key: 'frame_format', options: [{ label: '135', value: '135' }, { label: '120', value: '120' }] },
+    { title: '价格区间', key: 'price', options: [{ label: '50 元以下', value: '0-50' }, { label: '50 - 100 元', value: '50-100' }, { label: '100 元以上', value: '100-' }] },
   ],
   accessory: [
-    { title: '配件类型', key: 'accessory_type', options: ['镜头', '闪光灯', '滤镜', '肩带'] },
-    { title: '适配品牌', key: 'compatible', options: ['佳能', '尼康', '通用'] },
-    { title: '价格区间', key: 'price', options: ['200 元以下', '200 - 500 元', '500 元以上'] },
+    { title: '配件类型', key: 'accessory_type', options: ['镜头', '闪光灯', '滤镜', '肩带'].map((v) => ({ label: v, value: v })) },
+    { title: '适配品牌', key: 'compatible', options: ['佳能', '尼康', '通用'].map((v) => ({ label: v, value: v })) },
+    { title: '价格区间', key: 'price', options: [{ label: '200 元以下', value: '0-200' }, { label: '200 - 500 元', value: '200-500' }, { label: '500 元以上', value: '500-' }] },
   ],
   all: [
-    { title: '品牌', key: 'brand', options: ['尼康', '佳能', '宾得', '徕卡', '宝丽来', '柯达', '伊尔福', '富士'] },
-    { title: '价格区间', key: 'price', options: ['500 元以下', '500 - 3000 元', '3000 元以上'] },
+    { title: '品牌', key: 'brand', options: ['尼康', '佳能', '宾得', '徕卡', '宝丽来', '柯达', '伊尔福', '富士'].map((v) => ({ label: v, value: v })) },
+    { title: '价格区间', key: 'price', options: [{ label: '500 元以下', value: '0-500' }, { label: '500 - 3000 元', value: '500-3000' }, { label: '3000 元以上', value: '3000-' }] },
   ],
 };
 

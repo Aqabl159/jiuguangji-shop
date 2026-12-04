@@ -24,14 +24,22 @@
 
 <script setup>
 import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import ConditionBadge from './ConditionBadge.vue';
 import { frameFormatMap } from '../mock/dicts.js';
-import { notReady } from '../utils/notify.js';
+import { useUserStore } from '../stores/user.js';
+import { useCartStore } from '../stores/cart.js';
 
-// 商品卡：整卡进详情；加购为业务动作（占位 toast）
+// 商品卡：整卡进详情；加购走真实接口（未登录先跳登录页，登录后回跳）
 const props = defineProps({
   product: { type: Object, required: true },
 });
+
+const route = useRoute();
+const router = useRouter();
+const userStore = useUserStore();
+const cartStore = useCartStore();
 
 const subtitle = computed(() => {
   const p = props.product;
@@ -47,8 +55,18 @@ const showGrade = computed(
 const isNew = computed(() => props.product.is_new === 1);
 const lowStock = computed(() => props.product.stock > 0 && props.product.stock <= 5);
 
-function onAdd() {
-  notReady('加入购物车');
+async function onAdd() {
+  if (!userStore.token) {
+    ElMessage.info('请先登录');
+    router.push({ name: 'login', query: { redirect: route.fullPath } });
+    return;
+  }
+  try {
+    await cartStore.add(props.product.product_id, 1);
+    ElMessage.success('已加入购物车');
+  } catch {
+    // 失败提示（如库存不足）由 axios 拦截器统一弹出
+  }
 }
 </script>
 

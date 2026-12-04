@@ -1,8 +1,11 @@
 <template>
   <div class="container product-detail">
+    <!-- 加载中 -->
+    <p v-if="loading" class="detail-loading">正在冲洗底片…</p>
+
     <!-- 商品不存在 -->
     <EmptyState
-      v-if="!product"
+      v-else-if="!product"
       title="这张底片找不到"
       hint="该商品可能已下架或地址有误"
     >
@@ -200,31 +203,47 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import BreadcrumbNav from '../components/BreadcrumbNav.vue';
 import ConditionBadge from '../components/ConditionBadge.vue';
 import StarRating from '../components/StarRating.vue';
 import QuantityStepper from '../components/QuantityStepper.vue';
 import EmptyState from '../components/EmptyState.vue';
-import { getProductById, getConditionGrade } from '../mock/products.js';
 import { getProductReviews, calcAvg } from '../mock/reviews.js';
 import { getCategoryByType } from '../mock/categories.js';
 import { frameFormatMap, shutterStatusMap, detectResultMap, sourceMap } from '../mock/dicts.js';
-import { notReady } from '../utils/notify.js';
+import { fetchProduct } from '../api/product.js';
+import { useUserStore } from '../stores/user.js';
+import { useCartStore } from '../stores/cart.js';
 
-// 界面先行阶段：缩略图切换为展示型交互（本地生效）；加购为业务动作（占位 toast）
+// 商品数据来自接口（含成色字典 JOIN）；评价为 mock（阶段 4 接入）；
+// 加购走真实接口（未登录先跳登录页，登录后回跳）
 const route = useRoute();
-const product = computed(() => getProductById(route.params.id));
+const router = useRouter();
+const userStore = useUserStore();
+const cartStore = useCartStore();
 
+const product = ref(null);
+const loading = ref(false);
 const mainImage = ref('');
-// 商品变化（切换路由）时重置主图
-watch(
-  () => route.params.id,
-  () => {
-    mainImage.value = product.value?.images?.[0] || '';
-  },
-  { immediate: true }
-);
+
+async function load(id) {
+  loading.value = true;
+  product.value = null;
+  try {
+    const data = await fetchProduct(id);
+    product.value = data;
+    mainImage.value = data.images?.[0] || '';
+  } catch {
+    product.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+
+// 路由变化（含同页跳转到其他商品）时重新加载
+watch(() => route.params.id, load, { immediate: true });
 
 const quantity = ref(1);
 
@@ -243,7 +262,8 @@ const showGrade = computed(
   () => product.value?.condition_grade_code
     && (product.value.product_type === 'camera' || product.value.product_type === 'accessory')
 );
-const grade = computed(() => (product.value ? getConditionGrade(product.value) : null));
+// 成色完整说明由后端 JOIN condition_grade 返回
+const grade = computed(() => product.value?.grade || null);
 
 const reviews = computed(() => (product.value ? getProductReviews(product.value.product_id) : []));
 const avg = computed(() => (product.value ? calcAvg(product.value.product_id) : 0));
@@ -252,14 +272,32 @@ function detectState(result) {
   return detectResultMap[result] || { label: '—', className: '' };
 }
 
-function onAddToCart() {
-  notReady('加入购物车');
+async function onAddToCart() {
+  if (!userStore.token) {
+    ElMessage.info('请先登录');
+    router.push({ name: 'login', query: { redirect: route.fullPath } });
+    return;
+  }
+  try {
+    await cartStore.add(product.value.product_id, quantity.value);
+    ElMessage.success('已加入购物车');
+  } catch {
+    // 失败提示（如库存不足）由 axios 拦截器统一弹出
+  }
 }
 </script>
 
 <style scoped>
 .product-detail {
   padding-bottom: var(--sp-7);
+}
+.detail-loading {
+  padding: var(--sp-7) 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  letter-spacing: 0.2em;
+  color: var(--ink-faint);
 }
 
 /* ---- 画廊 ---- */

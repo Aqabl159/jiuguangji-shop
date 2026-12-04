@@ -17,19 +17,57 @@
           <span aria-hidden="true">购物车</span>
           <span class="app-header__badge" :aria-label="`${cartCount} 件商品`">{{ cartCount }}</span>
         </router-link>
-        <router-link to="/login" class="app-header__link app-header__link--login">登录 / 注册</router-link>
+
+        <!-- 已登录：用户名 + 管理员入口 + 退出登录 -->
+        <template v-if="userStore.token">
+          <router-link v-if="isAdmin" to="/admin/products" class="app-header__link app-header__link--admin">
+            上架商品
+          </router-link>
+          <span class="app-header__user" :title="userStore.userInfo?.username">{{ userStore.userInfo?.username }}</span>
+          <button type="button" class="app-header__link app-header__link--logout" @click="onLogout">退出登录</button>
+        </template>
+        <!-- 未登录 -->
+        <router-link v-else to="/login" class="app-header__link app-header__link--login">登录 / 注册</router-link>
       </div>
     </div>
   </header>
 </template>
 
 <script setup>
-import { useRoute } from 'vue-router';
-import { cartItems } from '../mock/cart.js';
+import { computed, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { useUserStore } from '../stores/user.js';
+import { useCartStore } from '../stores/cart.js';
 
 const route = useRoute();
-// 购物车角标为静态演示数（界面先行阶段）
-const cartCount = cartItems.length;
+const router = useRouter();
+const userStore = useUserStore();
+const cartStore = useCartStore();
+
+// 购物车角标：登录后加载真实数据，退出登录清空
+watch(
+  () => userStore.token,
+  (tok) => {
+    if (tok) {
+      cartStore.load().catch(() => {});
+    } else {
+      cartStore.clear();
+    }
+  },
+  { immediate: true }
+);
+const cartCount = computed(() => cartStore.totalCount);
+
+const isAdmin = computed(() => userStore.userInfo?.role === 'admin');
+
+function onLogout() {
+  userStore.logout();
+  ElMessage.success('已退出登录');
+  if (route.path.startsWith('/admin')) {
+    router.replace('/');
+  }
+}
 </script>
 
 <style scoped>
@@ -113,6 +151,27 @@ const cartCount = cartItems.length;
   color: var(--surface);
   background: var(--accent);
   border-radius: 10px;
+}
+.app-header__user {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  padding: var(--sp-2) var(--sp-1);
+  border-bottom: 2px solid transparent;
+}
+.app-header__link--admin {
+  color: var(--accent);
+  font-weight: 600;
+}
+.app-header__link--logout {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
 }
 @media (max-width: 768px) {
   .app-header__inner { flex-wrap: wrap; gap: 0 var(--sp-4); padding: var(--sp-2) 0; }

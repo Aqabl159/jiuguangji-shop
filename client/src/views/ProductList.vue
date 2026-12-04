@@ -4,7 +4,7 @@
     <div class="page-head">
       <BreadcrumbNav :items="[{ label: '全部商品' }]" />
       <h1 class="page-head__title">{{ pageTitle }}</h1>
-      <p class="product-list__count">共 {{ list.length }} 件器材</p>
+      <p class="product-list__count">共 {{ total }} 件器材</p>
     </div>
 
     <!-- 搜索条 -->
@@ -15,6 +15,7 @@
         class="input"
         placeholder="搜索器材标题、品牌或型号"
         aria-label="搜索器材"
+        @keyup.enter="onSearch"
       />
       <button type="button" class="btn btn-primary" @click="onSearch">搜索</button>
     </div>
@@ -38,30 +39,49 @@
           <p class="filter-title">{{ group.title }}</p>
           <button
             v-for="opt in group.options"
-            :key="opt"
+            :key="opt.value"
             type="button"
             class="filter-option"
-            @click="onFilter(group.title, opt)"
-          >{{ opt }}</button>
+            :class="{ 'filter-option--active': isActive(group.key, opt.value) }"
+            :aria-pressed="isActive(group.key, opt.value)"
+            @click="onFilter(group.key, opt.value)"
+          >{{ opt.label }}</button>
         </div>
       </aside>
 
       <!-- 商品网格 -->
       <div class="product-list__main">
-        <div v-if="list.length" class="product-grid">
+        <p v-if="loading" class="product-list__loading">正在冲洗底片…</p>
+        <div v-else-if="list.length" class="product-grid">
           <ProductCard v-for="p in list" :key="p.product_id" :product="p" />
         </div>
         <EmptyState v-else title="没有找到符合条件的器材" hint="换个分类或关键词试试" />
 
-        <!-- 分页（静态演示） -->
-        <nav class="pagination" aria-label="分页">
-          <button type="button" class="page-btn" disabled aria-label="上一页">‹</button>
-          <button type="button" class="page-btn page-btn--active" aria-current="page" @click="onPage(1)">1</button>
-          <button type="button" class="page-btn" @click="onPage(2)">2</button>
-          <button type="button" class="page-btn" @click="onPage(3)">3</button>
-          <button type="button" class="page-btn" @click="onPage(4)">4</button>
-          <button type="button" class="page-btn" @click="onPage(5)">5</button>
-          <button type="button" class="page-btn" disabled aria-label="下一页">›</button>
+        <!-- 分页 -->
+        <nav v-if="totalPages > 1" class="pagination" aria-label="分页">
+          <button
+            type="button"
+            class="page-btn"
+            :disabled="currentPage <= 1"
+            aria-label="上一页"
+            @click="onPage(currentPage - 1)"
+          >‹</button>
+          <button
+            v-for="n in pageNumbers"
+            :key="n"
+            type="button"
+            class="page-btn"
+            :class="{ 'page-btn--active': n === currentPage }"
+            :aria-current="n === currentPage ? 'page' : undefined"
+            @click="onPage(n)"
+          >{{ n }}</button>
+          <button
+            type="button"
+            class="page-btn"
+            :disabled="currentPage >= totalPages"
+            aria-label="下一页"
+            @click="onPage(currentPage + 1)"
+          >›</button>
         </nav>
       </div>
     </div>
@@ -69,40 +89,114 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import BreadcrumbNav from '../components/BreadcrumbNav.vue';
 import ProductCard from '../components/ProductCard.vue';
 import EmptyState from '../components/EmptyState.vue';
 import { categories, getCategoryByType } from '../mock/categories.js';
-import { getProductsByType } from '../mock/products.js';
 import { filterOptions } from '../mock/dicts.js';
-import { notReady } from '../utils/notify.js';
+import { fetchProducts } from '../api/product.js';
 
-// 界面先行阶段：分类 Tab 走路由生效；筛选/搜索/分页为业务动作（占位 toast）
+const PAGE_SIZE = 8;
+
 const route = useRoute();
-const keyword = ref('');
+const router = useRouter();
 
 const tabs = [{ label: '全部', type: '' }, ...categories.map((c) => ({ label: c.name, type: c.type }))];
 
 const currentType = computed(() => route.query.type || '');
-const list = computed(() => getProductsByType(currentType.value));
-
 const pageTitle = computed(() => {
   if (!currentType.value) return '全部器材';
   return getCategoryByType(currentType.value)?.name || '全部器材';
 });
-
 const filterGroups = computed(() => filterOptions[currentType.value || 'all']);
 
+// ---- 数据加载：路由 query 是筛选状态的唯一事实源（可分享、可回退） ----
+const list = ref([]);
+const total = ref(0);
+const loading = ref(false);
+
+function buildParams() {
+  const q = route.query;
+  const p = { page: Number(q.page) || 1, pageSize: PAGE_SIZE };
+  if (q.type) p.product_type = q.type;
+  if (q.keyword) p.keyword = q.keyword;
+  if (q.brand) p.brand = q.brand;
+  if (q.frame_format) p.frame_format = q.frame_format;
+  if (q.grade) p.condition_grade_code = q.grade;
+  if (q.iso) p.iso = q.iso;
+  if (q.accessory_type) p.accessory_type = q.accessory_type;
+  if (q.compatible) p.compatible = q.compatible;
+  if (q.price) {
+    const [min, max] = String(q.price).split('-');
+    if (min) p.priceMin = min;
+    if (max) p.priceMax = max;
+  }
+  return p;
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    const data = await fetchProducts(buildParams());
+    list.value = data.list;
+    total.value = data.total;
+  } catch {
+    list.value = [];
+    total.value = 0;
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch(() => route.query, load, { immediate: true });
+
+// ---- 交互：所有状态变化都写回 URL，再统一触发加载 ----
+const keyword = ref('');
+watch(
+  () => route.query.keyword,
+  (v) => {
+    keyword.value = v || '';
+  },
+  { immediate: true }
+);
+
 function onSearch() {
-  notReady('搜索');
+  const query = { ...route.query };
+  const kw = keyword.value.trim();
+  if (kw) query.keyword = kw;
+  else delete query.keyword;
+  delete query.page;
+  router.push({ path: '/products', query });
 }
-function onFilter(group, opt) {
-  notReady(`按「${group} · ${opt}」筛选`);
+
+function isActive(key, value) {
+  return String(route.query[key] || '') === String(value);
 }
+
+function onFilter(key, value) {
+  const query = { ...route.query };
+  if (isActive(key, value)) delete query[key];
+  else query[key] = value;
+  delete query.page;
+  router.push({ path: '/products', query });
+}
+
+const currentPage = computed(() => Number(route.query.page) || 1);
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
+const pageNumbers = computed(() => {
+  const last = totalPages.value;
+  const cur = currentPage.value;
+  const pages = new Set([1, last, cur - 1, cur, cur + 1]);
+  return [...pages].filter((n) => n >= 1 && n <= last).sort((a, b) => a - b);
+});
+
 function onPage(n) {
-  notReady(`跳转到第 ${n} 页`);
+  const query = { ...route.query };
+  if (n <= 1) delete query.page;
+  else query.page = String(n);
+  router.push({ path: '/products', query });
 }
 </script>
 
@@ -134,6 +228,19 @@ function onPage(n) {
   letter-spacing: 0.08em;
   padding-bottom: var(--sp-3);
   border-bottom: 1px solid var(--line);
+}
+.filter-option--active {
+  background: var(--paper-deep);
+  color: var(--accent);
+  font-weight: 600;
+}
+.product-list__loading {
+  padding: var(--sp-6) 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  letter-spacing: 0.2em;
+  color: var(--ink-faint);
 }
 @media (max-width: 768px) {
   .product-list__layout { grid-template-columns: 1fr; }

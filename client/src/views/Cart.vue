@@ -5,7 +5,9 @@
       <h1 class="page-head__title">购物车</h1>
     </div>
 
-    <EmptyState v-if="!rows.length" title="购物车还是空的" hint="去挑一台旧相机，或囤几卷胶卷">
+    <p v-if="loading" class="cart__loading">正在取出暗房里的器材…</p>
+
+    <EmptyState v-else-if="!rows.length" title="购物车还是空的" hint="去挑一台旧相机，或囤几卷胶卷">
       <router-link to="/products" class="btn btn-outline">去逛逛</router-link>
     </EmptyState>
 
@@ -24,9 +26,13 @@
                 <span> · 库存 {{ row.stock }} 件</span>
               </p>
             </div>
-            <QuantityStepper v-model="rows[i].quantity" :max="row.stock" />
-            <p class="receipt-row__amount">¥{{ row.price * rows[i].quantity }}</p>
-            <button type="button" class="btn btn-ghost btn-sm" :aria-label="`删除 ${row.title}`" @click="onRemove(row.title)">删除</button>
+            <QuantityStepper
+              :model-value="row.quantity"
+              :max="row.stock"
+              @update:model-value="(v) => onChangeQuantity(row.product_id, v)"
+            />
+            <p class="receipt-row__amount">¥{{ row.price * row.quantity }}</p>
+            <button type="button" class="btn btn-ghost btn-sm" :aria-label="`删除 ${row.title}`" @click="onRemove(row)">删除</button>
           </div>
         </section>
 
@@ -54,27 +60,73 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import BreadcrumbNav from '../components/BreadcrumbNav.vue';
 import QuantityStepper from '../components/QuantityStepper.vue';
 import EmptyState from '../components/EmptyState.vue';
-import { cartItems } from '../mock/cart.js';
-import { notReady } from '../utils/notify.js';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { useCartStore } from '../stores/cart.js';
 
-// 界面先行阶段：步进器为展示型交互（本地生效）；删除为业务动作（占位 toast）
-const rows = ref(cartItems.map((item) => ({ ...item })));
+// 购物车数据来自后端（store 同步）：改数量与删除实时写库，
+// 库存与价格始终以服务端为准
+const cartStore = useCartStore();
+const loading = ref(false);
+
+const rows = computed(() => cartStore.items);
 
 const goodsTotal = computed(() =>
   rows.value.reduce((sum, r) => sum + r.price * r.quantity, 0)
 );
 const payableTotal = computed(() => goodsTotal.value + (goodsTotal.value >= 199 ? 0 : 12));
 
-function onRemove(title) {
-  notReady(`删除「${title}」`);
+async function load() {
+  loading.value = true;
+  try {
+    await cartStore.load();
+  } catch {
+    // 失败提示由 axios 拦截器统一弹出
+  } finally {
+    loading.value = false;
+  }
+}
+onMounted(load);
+
+async function onChangeQuantity(productId, qty) {
+  try {
+    await cartStore.updateQuantity(productId, qty);
+  } catch {
+    load(); // 失败（如超过库存）时以服务端数据回滚显示
+  }
+}
+
+async function onRemove(row) {
+  try {
+    await ElMessageBox.confirm(`确定将「${row.title}」移出购物车吗？`, '移除确认', {
+      type: 'warning',
+      confirmButtonText: '移除',
+      cancelButtonText: '取消',
+    });
+  } catch {
+    return; // 用户取消
+  }
+  try {
+    await cartStore.remove(row.product_id);
+    ElMessage.success('已移除');
+  } catch {
+    // 拦截器已提示
+  }
 }
 </script>
 
 <style scoped>
+.cart__loading {
+  padding: var(--sp-6) 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  letter-spacing: 0.2em;
+  color: var(--ink-faint);
+}
 .cart__layout {
   display: grid;
   grid-template-columns: 1fr 300px;

@@ -62,7 +62,9 @@
           />
           <p v-if="errors.contact" class="field-error" role="alert">{{ errors.contact }}</p>
         </div>
-        <button type="submit" class="btn btn-primary register__submit">注册</button>
+        <button type="submit" class="btn btn-primary register__submit" :disabled="submitting">
+            {{ submitting ? '注册中…' : '注册' }}
+          </button>
       </form>
 
       <p class="auth-link">已有账号？<router-link to="/login">去登录</router-link></p>
@@ -71,15 +73,26 @@
 </template>
 
 <script setup>
-import { reactive } from 'vue';
-import { notReady } from '../utils/notify.js';
+import { reactive, ref, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { register } from '../api/auth.js';
+import { useUserStore } from '../stores/user.js';
 
-// 界面先行阶段：仅表单样式与前端校验，注册为业务动作（占位 toast）
 const PHONE_RE = /^1[3-9]\d{9}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const router = useRouter();
+const userStore = useUserStore();
+
+// 已登录用户访问注册页直接回首页
+onMounted(() => {
+  if (userStore.token) router.replace('/');
+});
+
 const form = reactive({ username: '', password: '', confirm: '', contact: '' });
 const errors = reactive({ username: '', password: '', confirm: '', contact: '' });
+const submitting = ref(false);
 
 function validateUsername() {
   if (!form.username) {
@@ -106,13 +119,33 @@ function validateContact() {
   }
 }
 
-function onSubmit() {
+async function onSubmit() {
   validateUsername();
   validatePassword();
   validateConfirm();
   validateContact();
-  if (errors.username || errors.password || errors.confirm || errors.contact) return;
-  notReady('注册');
+  if (errors.username || errors.password || errors.confirm || errors.contact || submitting.value) {
+    return;
+  }
+  submitting.value = true;
+  try {
+    // 联系方式二选一：按格式拆分为手机号或邮箱传给后端
+    const payload = {
+      username: form.username,
+      password: form.password,
+      phone: PHONE_RE.test(form.contact) ? form.contact : null,
+      email: EMAIL_RE.test(form.contact) ? form.contact : null,
+    };
+    const { token, user } = await register(payload);
+    // 后端注册即签发令牌，注册成功后自动登录
+    userStore.setLogin(token, user);
+    ElMessage.success('注册成功，已自动登录');
+    router.replace('/');
+  } catch {
+    // 失败提示已由 axios 响应拦截器统一弹出
+  } finally {
+    submitting.value = false;
+  }
 }
 </script>
 
