@@ -9,6 +9,7 @@ import conditionGradeRoutes from './routes/conditionGrade.routes.js';
 import productRoutes from './routes/product.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import cartRoutes from './routes/cart.routes.js';
+import orderRoutes from './routes/order.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -36,8 +37,9 @@ app.use('/api/products', productRoutes);
 // 后台管理接口（阶段 2.2：商品管理 + 图片上传）
 app.use('/api/admin', adminRoutes);
 
-// 阶段 3：交易闭环（购物车，全部需要登录）
+// 阶段 3：交易闭环（购物车与订单，全部需要登录）
 app.use('/api/cart', cartRoutes);
+app.use('/api/orders', orderRoutes);
 
 // 404 与统一错误处理
 app.use(notFound);

@@ -146,6 +146,8 @@ CREATE TABLE IF NOT EXISTS `order` (
   receiver_address VARCHAR(255) NOT NULL COMMENT '收货地址',
   created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '下单时间',
   paid_at          DATETIME DEFAULT NULL COMMENT '支付时间',
+  shipped_at       DATETIME DEFAULT NULL COMMENT '发货时间',
+  completed_at     DATETIME DEFAULT NULL COMMENT '完成时间',
   KEY idx_user (user_id),
   KEY idx_status (status),
   CONSTRAINT fk_order_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)

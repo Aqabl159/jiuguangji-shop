@@ -52,7 +52,9 @@
             ></textarea>
             <p v-if="errors.address" class="field-error" role="alert">{{ errors.address }}</p>
           </div>
-          <button type="submit" class="btn btn-primary checkout__submit">提交订单</button>
+          <button type="submit" class="btn btn-primary checkout__submit" :disabled="submitting">
+            {{ submitting ? '提交中…' : '提交订单' }}
+          </button>
         </form>
       </section>
 
@@ -92,12 +94,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import BreadcrumbNav from '../components/BreadcrumbNav.vue';
 import { useCartStore } from '../stores/cart.js';
-import { notReady } from '../utils/notify.js';
+import { createOrder } from '../api/order.js';
 
-// 订单明细来自购物车接口；提交订单为业务动作（阶段 3.2 接入，目前占位 toast）
+// 订单明细来自购物车接口；提交订单走后端事务（锁库存 → 建单 → 扣库存 → 清购物车）
 const PHONE_RE = /^1[3-9]\d{9}$/;
 
 const cartStore = useCartStore();
@@ -125,12 +129,35 @@ function validateAddress() {
   errors.address = form.address.length >= 5 ? '' : '请输入详细收货地址';
 }
 
-function onSubmit() {
+const router = useRouter();
+const submitting = ref(false);
+
+async function onSubmit() {
   validateName();
   validatePhone();
   validateAddress();
   if (errors.name || errors.phone || errors.address) return;
-  notReady('提交订单');
+  if (!items.value.length) {
+    ElMessage.warning('购物车是空的，先去挑点器材吧');
+    return;
+  }
+  if (submitting.value) return;
+  submitting.value = true;
+  try {
+    const data = await createOrder({
+      items: items.value.map((it) => ({ productId: it.product_id, quantity: it.quantity })),
+      receiver_name: form.name,
+      receiver_phone: form.phone,
+      receiver_address: form.address,
+    });
+    ElMessage.success('订单已提交，请尽快完成支付');
+    await cartStore.load(); // 已下单商品已从购物车移除
+    router.push(`/orders/${data.orderId}`);
+  } catch {
+    // 失败提示（如库存不足）由 axios 拦截器统一弹出
+  } finally {
+    submitting.value = false;
+  }
 }
 </script>
 

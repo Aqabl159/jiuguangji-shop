@@ -11,11 +11,15 @@
         >
           <el-icon><Goods /></el-icon>商品管理
         </router-link>
+        <router-link
+          to="/admin/orders"
+          class="admin-nav__item"
+          :class="{ 'admin-nav__item--active': route.path.startsWith('/admin/orders') }"
+        >
+          <el-icon><List /></el-icon>订单管理
+        </router-link>
         <button type="button" class="admin-nav__item" @click="todo('分类管理')">
           <el-icon><Files /></el-icon>分类管理
-        </button>
-        <button type="button" class="admin-nav__item" @click="todo('订单管理')">
-          <el-icon><List /></el-icon>订单管理
         </button>
         <button type="button" class="admin-nav__item" @click="todo('用户管理')">
           <el-icon><User /></el-icon>用户管理
@@ -29,7 +33,7 @@
     <!-- 主区域 -->
     <div class="admin-main">
       <header class="admin-header">
-        <h1 class="admin-header__title">商品管理</h1>
+        <h1 class="admin-header__title">{{ route.path.startsWith('/admin/orders') ? '订单管理' : '商品管理' }}</h1>
         <div class="admin-header__user">
           <span class="admin-header__name">{{ userStore.userInfo?.username || '管理员' }}</span>
           <el-button size="small" @click="onLogout">退出登录</el-button>

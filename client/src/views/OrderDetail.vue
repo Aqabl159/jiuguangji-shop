@@ -1,7 +1,9 @@
 <template>
   <div class="container order-detail">
+    <p v-if="loading" class="order-detail__loading">正在翻阅订单…</p>
+
     <EmptyState
-      v-if="!order"
+      v-else-if="!order"
       title="这张订单不存在"
       hint="订单号可能有误，或该订单已被移除"
     >
@@ -91,10 +93,10 @@
           <!-- 操作区 -->
           <div class="order-detail__actions">
             <template v-if="order.status === 'pending_pay'">
-              <button type="button" class="btn btn-primary" @click="onAction('模拟支付')">模拟支付</button>
-              <button type="button" class="btn btn-danger" @click="onAction('取消订单')">取消订单</button>
+              <button type="button" class="btn btn-primary" :disabled="acting" @click="onPay">模拟支付</button>
+              <button type="button" class="btn btn-danger" :disabled="acting" @click="onCancel">取消订单</button>
             </template>
-            <button v-else-if="order.status === 'shipped'" type="button" class="btn btn-primary" @click="onAction('确认收货')">确认收货</button>
+            <button v-else-if="order.status === 'shipped'" type="button" class="btn btn-primary" :disabled="acting" @click="onConfirm">确认收货</button>
             <button
               v-else-if="order.status === 'completed' && !order.reviewed"
               type="button"
@@ -115,19 +117,34 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import BreadcrumbNav from '../components/BreadcrumbNav.vue';
 import OrderStatusTag from '../components/OrderStatusTag.vue';
 import EmptyState from '../components/EmptyState.vue';
 import ReviewDialog from '../components/ReviewDialog.vue';
-import { getOrderById } from '../mock/orders.js';
-import { notReady } from '../utils/notify.js';
+import { fetchOrder, payOrder, cancelOrder, confirmOrder } from '../api/order.js';
 
-// 界面先行阶段：时间线为展示型渲染；支付/取消/收货为业务动作（占位 toast）
+// 订单数据来自后端：时间线按状态派生；支付/取消/收货为真实业务动作
 const route = useRoute();
-const order = computed(() => getOrderById(route.params.id));
+const order = ref(null);
+const loading = ref(false);
+const acting = ref(false);
 const reviewVisible = ref(false);
+
+async function load(id) {
+  loading.value = true;
+  order.value = null;
+  try {
+    order.value = await fetchOrder(id);
+  } catch {
+    order.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+watch(() => route.params.id, load, { immediate: true });
 
 // 按状态派生时间线节点：done=已完成 / current=当前节点 / future=未到达
 const STATUS_INDEX = { pending_pay: 1, paid: 2, shipped: 3, completed: 4 };
@@ -154,16 +171,55 @@ const steps = computed(() => {
   }));
 });
 
-function onAction(action) {
-  notReady(action);
+async function run(action, fn, successMsg) {
+  if (acting.value) return;
+  acting.value = true;
+  try {
+    await fn();
+    ElMessage.success(successMsg);
+    load(route.params.id);
+  } catch {
+    // 拦截器已提示（如状态不可操作）
+  } finally {
+    acting.value = false;
+  }
+}
+
+function onPay() {
+  run('pay', () => payOrder(order.value.order_id), '支付成功');
+}
+
+async function onCancel() {
+  try {
+    await ElMessageBox.confirm('取消后商品库存将回补，确定取消该订单吗？', '取消订单', {
+      type: 'warning',
+      confirmButtonText: '确定取消',
+      cancelButtonText: '再想想',
+    });
+  } catch {
+    return; // 用户取消
+  }
+  run('cancel', () => cancelOrder(order.value.order_id), '订单已取消');
+}
+
+function onConfirm() {
+  run('confirm', () => confirmOrder(order.value.order_id), '已确认收货');
 }
 
 function onReviewSubmit() {
-  // 提交提示已在 ReviewDialog 内部统一处理（notReady）
+  // 阶段 4 接入后端，提交提示已在 ReviewDialog 内部统一处理
 }
 </script>
 
 <style scoped>
+.order-detail__loading {
+  padding: var(--sp-7) 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  letter-spacing: 0.2em;
+  color: var(--ink-faint);
+}
 .order-detail__head {
   display: flex;
   align-items: center;

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   list, detail, create, update, updateStatus, remove,
 } from '../controllers/admin/product.controller.js';
+import { list as listOrders, detail as orderDetail, ship } from '../controllers/admin/order.controller.js';
 import { auth, requireAdmin } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { uploadSingle } from '../middleware/upload.js';
@@ -17,6 +18,11 @@ router.post('/products', asyncHandler(create));
 router.put('/products/:id', asyncHandler(update));
 router.patch('/products/:id/status', asyncHandler(updateStatus));
 router.delete('/products/:id', asyncHandler(remove));
+
+// 阶段 3.3：后台订单管理（列表/详情/发货）
+router.get('/orders', asyncHandler(listOrders));
+router.get('/orders/:id', asyncHandler(orderDetail));
+router.post('/orders/:id/ship', asyncHandler(ship));
 
 // 单图上传：multer 处理文件校验，成功后返回可访问路径
 router.post('/upload', (req, res) => {

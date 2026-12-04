@@ -19,10 +19,12 @@
       >{{ tab.label }}</button>
     </div>
 
+    <p v-if="loading" class="orders__loading">正在翻阅订单簿…</p>
+
     <!-- 订单列表 -->
-    <EmptyState v-if="!filtered.length" title="没有相关订单" hint="换个状态筛选看看" />
+    <EmptyState v-else-if="!list.length" title="没有相关订单" hint="换个状态筛选看看" />
     <ul v-else class="orders__list">
-      <li v-for="order in filtered" :key="order.order_id" class="order-card perforated-card">
+      <li v-for="order in list" :key="order.order_id" class="order-card perforated-card">
         <router-link :to="`/orders/${order.order_id}`" class="order-card__inner">
           <div class="order-card__head">
             <span class="order-card__no">{{ order.order_no }}</span>
@@ -48,10 +50,10 @@
           </div>
           <div class="order-card__actions" @click.prevent>
             <template v-if="order.status === 'pending_pay'">
-              <button type="button" class="btn btn-primary btn-sm" @click="onAction('模拟支付')">去支付</button>
-              <button type="button" class="btn btn-danger btn-sm" @click="onAction('取消订单')">取消订单</button>
+              <button type="button" class="btn btn-primary btn-sm" @click="onPay(order)">去支付</button>
+              <button type="button" class="btn btn-danger btn-sm" @click="onCancel(order)">取消订单</button>
             </template>
-            <button v-else-if="order.status === 'shipped'" type="button" class="btn btn-primary btn-sm" @click="onAction('确认收货')">确认收货</button>
+            <button v-else-if="order.status === 'shipped'" type="button" class="btn btn-primary btn-sm" @click="onConfirm(order)">确认收货</button>
             <button
               v-else-if="order.status === 'completed' && !order.reviewed"
               type="button"
@@ -63,7 +65,7 @@
       </li>
     </ul>
 
-    <!-- 评价弹窗 -->
+    <!-- 评价弹窗（阶段 4 接入后端） -->
     <ReviewDialog
       v-model:visible="reviewVisible"
       :title="reviewTitle"
@@ -73,25 +75,40 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { ref, watch } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import BreadcrumbNav from '../components/BreadcrumbNav.vue';
 import OrderStatusTag from '../components/OrderStatusTag.vue';
 import EmptyState from '../components/EmptyState.vue';
 import ReviewDialog from '../components/ReviewDialog.vue';
-import { orders } from '../mock/orders.js';
 import { orderStatusMap } from '../mock/dicts.js';
-import { notReady } from '../utils/notify.js';
+import { fetchOrders, payOrder, cancelOrder, confirmOrder } from '../api/order.js';
 
-// 界面先行阶段：状态 Tab 为展示型交互（本地过滤生效）；支付/取消/收货为业务动作（占位 toast）
+// 订单数据来自后端：状态 Tab 作为接口筛选条件；支付/取消/收货为真实业务动作
 const tabs = [
   { label: '全部', value: '' },
   ...Object.entries(orderStatusMap).map(([value, info]) => ({ label: info.label, value })),
 ];
 
 const activeTab = ref('');
-const filtered = computed(() =>
-  activeTab.value ? orders.filter((o) => o.status === activeTab.value) : orders
-);
+const list = ref([]);
+const loading = ref(false);
+
+async function load() {
+  loading.value = true;
+  try {
+    const data = await fetchOrders({
+      status: activeTab.value || undefined,
+      pageSize: 50,
+    });
+    list.value = data.list;
+  } catch {
+    list.value = [];
+  } finally {
+    loading.value = false;
+  }
+}
+watch(activeTab, load, { immediate: true });
 
 const reviewVisible = ref(false);
 const reviewTitle = ref('');
@@ -100,8 +117,43 @@ function totalCount(order) {
   return order.items.reduce((sum, it) => sum + it.quantity, 0);
 }
 
-function onAction(action) {
-  notReady(action);
+async function onPay(order) {
+  try {
+    await payOrder(order.order_id);
+    ElMessage.success('支付成功');
+    load();
+  } catch {
+    // 拦截器已提示（如状态不可支付）
+  }
+}
+
+async function onCancel(order) {
+  try {
+    await ElMessageBox.confirm('取消后商品库存将回补，确定取消该订单吗？', '取消订单', {
+      type: 'warning',
+      confirmButtonText: '确定取消',
+      cancelButtonText: '再想想',
+    });
+  } catch {
+    return; // 用户取消
+  }
+  try {
+    await cancelOrder(order.order_id);
+    ElMessage.success('订单已取消');
+    load();
+  } catch {
+    // 拦截器已提示
+  }
+}
+
+async function onConfirm(order) {
+  try {
+    await confirmOrder(order.order_id);
+    ElMessage.success('已确认收货');
+    load();
+  } catch {
+    // 拦截器已提示
+  }
 }
 
 function openReview(order) {
@@ -110,11 +162,19 @@ function openReview(order) {
 }
 
 function onReviewSubmit() {
-  // 提交提示已在 ReviewDialog 内部统一处理（notReady）
+  // 阶段 4 接入后端，提交提示已在 ReviewDialog 内部统一处理
 }
 </script>
 
 <style scoped>
+.orders__loading {
+  padding: var(--sp-6) 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  letter-spacing: 0.2em;
+  color: var(--ink-faint);
+}
 .orders__list {
   display: flex;
   flex-direction: column;

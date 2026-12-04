@@ -27,3 +27,16 @@ export function deleteProduct(id) {
 
 // el-upload 直传地址（headers 里带 token，见 ProductEdit.vue）
 export const uploadAction = '/api/admin/upload';
+
+// 后台订单管理（阶段 3.3）
+export function fetchAdminOrders(params) {
+  return request.get('/admin/orders', { params });
+}
+
+export function fetchAdminOrder(id) {
+  return request.get(`/admin/orders/${id}`);
+}
+
+export function shipOrder(id) {
+  return request.post(`/admin/orders/${id}/ship`);
+}

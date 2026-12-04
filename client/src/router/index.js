@@ -24,6 +24,7 @@ const routes = [
       { path: 'products', name: 'admin-products', component: () => import('../views/admin/ProductList.vue') },
       { path: 'products/new', name: 'admin-product-new', component: () => import('../views/admin/ProductEdit.vue') },
       { path: 'products/:id/edit', name: 'admin-product-edit', component: () => import('../views/admin/ProductEdit.vue') },
+      { path: 'orders', name: 'admin-orders', component: () => import('../views/admin/OrderList.vue') },
     ],
   },
   // 404 兜底
